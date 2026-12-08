@@ -6,6 +6,7 @@ import { demo } from "@/lib/demos";
 import { chargerEtablissementPublic } from "@/lib/etablissement-public";
 import { lireNote, transcription } from "@/lib/parcours/moteur";
 import { tropDeRequetes } from "@/lib/limite";
+import { MEMOIRE_AVIS } from "@/lib/ai/variete";
 
 // Le navigateur n'envoie que des réponses : les questions et le nom de
 // l'établissement sont relus côté serveur, l'IA ne peut donc pas être détournée.
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
     lignes: transcription(etablissement.parcours, reponses, langue),
     note,
     langue,
+    avisPrecedents: reel ? await avisPrecedents(reel.id) : [],
   });
 
   let sessionId: string | null = null;
@@ -68,4 +70,20 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ sessionId, avis });
+}
+
+/** Les derniers avis de l'établissement (texte final du client s'il l'a modifié), du plus récent au plus ancien. */
+async function avisPrecedents(entrepriseId: string): Promise<string[]> {
+  const { data, error } = await createAdminClient()
+    .from("avis_sessions")
+    .select("avis_final, avis_genere")
+    .eq("entreprise_id", entrepriseId)
+    .not("avis_genere", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(MEMOIRE_AVIS);
+  if (error) {
+    console.error("avis/generate: lecture des avis précédents échouée", error.message);
+    return [];
+  }
+  return (data ?? []).map((a) => (a.avis_final || a.avis_genere) as string).filter(Boolean);
 }

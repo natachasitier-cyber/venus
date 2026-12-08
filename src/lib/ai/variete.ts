@@ -102,3 +102,17 @@ export function consigneAvisPrecedents(precedents: string[]): string {
     `Débuts de phrase déjà utilisés :\n${debuts.join("\n")}`
   );
 }
+
+/** Un avis ne parle jamais de sa note : « 5 étoiles », « 5/5 », « five stars »… */
+const MENTION_NOTE =
+  /[eé]toiles?|\bstars?\b|\b\d\s*(?:\/|sur|out of)\s*(?:5|10)\b|\b(?:cinq|quatre|trois|deux|une?)\s+[eé]toiles?|\b(?:five|four|three|two|one)[- ]stars?\b/i;
+
+export function mentionneLaNote(avis: string): boolean {
+  return MENTION_NOTE.test(avis);
+}
+
+/** Dernier recours : retire les phrases qui parlent de la note, en gardant le reste de l'avis. */
+export function retirerMentionsNote(avis: string): string {
+  const phrases = avis.match(/[^.!?]+[.!?]*\s*/g) ?? [avis];
+  return phrases.filter((p) => !mentionneLaNote(p)).join("").trim();
+}

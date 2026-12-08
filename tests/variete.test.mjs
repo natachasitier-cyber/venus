@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   normaliser, similarite, ressemblance, tropProche, choisirStyle, consigneAvisPrecedents, debut,
-  AVIS_COMPLETS, SEUIL_SIMILARITE,
+  AVIS_COMPLETS, SEUIL_SIMILARITE, mentionneLaNote, retirerMentionsNote,
 } from "@/lib/ai/variete";
 
 const A = "Venue pour des extensions de cils en version cil à cil, je trouve le rendu vraiment très naturel. Pendant la pose, les gestes étaient très doux.";
@@ -42,4 +42,18 @@ test("la consigne montre les avis récents en entier et les débuts de tous les 
   assert.ok(consigne.includes(avis[0]) && consigne.includes(avis[AVIS_COMPLETS - 1]));
   assert.ok(!consigne.includes(avis[AVIS_COMPLETS]), "les plus anciens ne sont pas recopiés en entier");
   assert.ok(consigne.includes(debut(avis[19])), "le début des plus anciens reste interdit");
+});
+
+test("un avis qui parle de sa note ou de ses étoiles est repéré", () => {
+  for (const t of ["Je mets 5 étoiles !", "Cinq étoiles sans hésiter.", "Note : 4/5.", "Franchement 5 sur 5", "Five stars, great place.", "5 stars from me", "une etoile de plus"]) {
+    assert.ok(mentionneLaNote(t), t);
+  }
+  for (const t of [A, B, "Le rendu est top, 5 minutes de trajet seulement.", "J'y retourne dans 5 semaines."]) {
+    assert.ok(!mentionneLaNote(t), t);
+  }
+});
+
+test("en dernier recours, seules les phrases sur la note sont retirées", () => {
+  const avis = "Pose cil à cil très réussie, le rendu est naturel. Je mets 5 étoiles ! L'accueil était agréable.";
+  assert.equal(retirerMentionsNote(avis), "Pose cil à cil très réussie, le rendu est naturel. L'accueil était agréable.");
 });

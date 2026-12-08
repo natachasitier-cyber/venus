@@ -1,7 +1,7 @@
 import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import type { Langue } from "@/lib/parcours/types";
-import { choisirStyle, consigneAvisPrecedents, ressemblance, SEUIL_SIMILARITE } from "@/lib/ai/variete";
+import { choisirStyle, consigneAvisPrecedents, mentionneLaNote, ressemblance, retirerMentionsNote, SEUIL_SIMILARITE } from "@/lib/ai/variete";
 
 interface Params {
   entrepriseNom: string;
@@ -48,6 +48,7 @@ export async function generateReview({ entrepriseNom, lignes, note, langue, avis
   const consignes = (style: string) =>
     "Tu rédiges des avis Google à la première personne, comme un vrai client qui écrit vite fait depuis son téléphone, pas comme un rédacteur professionnel. " +
     `Le client est ${TON[note]}. Le ton doit correspondre exactement à sa note : n'embellis jamais et ne dramatise pas. ` +
+    "Ne mentionne jamais la note ni les étoiles (pas de « 5 étoiles », « 5/5 » ou « je mets 4 étoiles ») : Google les affiche déjà à côté de l'avis. " +
     "Appuie-toi uniquement sur ses réponses : cite la prestation réalisée et un à trois détails précis, sans rien inventer (ni prénom, ni prix, ni durée absente des réponses). " +
     "Les réponses sont des choix proposés à tous les clients : reformule-les avec tes propres mots au lieu de les recopier, sans en changer le sens. " +
     "S'il a écrit un commentaire libre, reprends-en l'idée en priorité, avec ses mots. " +
@@ -59,9 +60,14 @@ export async function generateReview({ entrepriseNom, lignes, note, langue, avis
   for (let essai = 0; essai <= REECRITURES_MAX; essai++) {
     const texte = await rediger(client, modele, demande, consignes(choisirStyle()));
     if (!texte) break;
-    const score = ressemblance(texte, avisPrecedents);
+    // Un avis qui parle de sa note est toujours réécrit, et ne passe qu'en tout dernier recours.
+    const score = ressemblance(texte, avisPrecedents) + (mentionneLaNote(texte) ? 10 : 0);
     if (!meilleur || score < meilleur.score) meilleur = { texte, score };
     if (score <= SEUIL_SIMILARITE) break;
+  }
+  if (meilleur && mentionneLaNote(meilleur.texte)) {
+    const nettoye = retirerMentionsNote(meilleur.texte);
+    return nettoye.length >= LONGUEUR_MIN_AVIS ? nettoye : null;
   }
   return meilleur?.texte ?? null;
 }
